@@ -10,9 +10,10 @@ Spits at Skyborne players when they come into view. That's it.
 
 ## Commands
 
-- `/skyspit` turns it on or off (remembered between sessions)
+- `/skyspit on` / `/skyspit off` (remembered between sessions)
 - `/skyspit check` shows your target's race and whether it counts as Skyborne
-- `/skyspit test` treats every player as Skyborne until you run it again, for trying it out
+- `/skyspit test` treats every player as Skyborne until you run it again
+- `/skyspit cooldown <seconds>` sets how often the same player gets spat at (default 300)
 
 ## Tips
 

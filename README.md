@@ -12,9 +12,11 @@ A World of Warcraft: Forever addon that spits at Skyborne players when they come
 
 ## Commands
 
-- `/skyspit` turns it on or off (remembered between sessions)
+- `/skyspit on` / `/skyspit off` (remembered between sessions)
 - `/skyspit check` shows your target's race and whether it counts as Skyborne
 - `/skyspit test` treats every player as Skyborne until you run it again
+- `/skyspit cooldown <seconds>` sets how often the same player gets spat at (default 300)
+- `/skyspit` on its own shows help
 
 For Skyborne on your own faction, turn on friendly nameplates (Shift+V).
 
@@ -29,7 +31,8 @@ From a clone on macOS: `./install.sh` (set `WOW_ADDONS` if your AddOns folder is
 The tests run the addon against a stubbed WoW API, no game needed:
 
 ```
-lua tests/run.lua
+luajit tests/run.lua   # Lua 5.1, like the game
+luacheck SkySpit
 ```
 
 ## License

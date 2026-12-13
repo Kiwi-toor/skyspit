@@ -1,59 +1,104 @@
-local SKYBORNE_IDS = { [95] = true, [96] = true }
-local PER_PLAYER_COOLDOWN = 300
-local GLOBAL_COOLDOWN = 10
+local ADDON = ...
 
+local SKYBORNE_RACE = "Skyborne"
+local SKYBORNE_IDS = { [95] = true, [96] = true }
+local DEFAULTS = { on = true, playerCooldown = 300, globalCooldown = 10 }
+
+local db
 local lastByName, lastAny = {}, 0
 local testMode = false
 
+local function say(msg) print("|cffF7E08ASkySpit|r " .. msg) end
+
 local function isSkyborne(unit)
   local _, raceFile, raceId = UnitRace(unit)
-  return raceFile == "Skyborne" or SKYBORNE_IDS[raceId] == true
+  return raceFile == SKYBORNE_RACE or SKYBORNE_IDS[raceId] == true
+end
+
+local function forgetOld(now)
+  for name, t in pairs(lastByName) do
+    if now - t >= db.playerCooldown then lastByName[name] = nil end
+  end
+end
+
+local function shouldSpit(unit)
+  if not db.on or UnitIsDeadOrGhost("player") then return false end
+  if not UnitExists(unit) or not UnitIsPlayer(unit) or UnitIsUnit(unit, "player") then return false end
+  return testMode or isSkyborne(unit)
 end
 
 local function try(unit)
-  if not SkySpitDB.on or not UnitExists(unit) or not UnitIsPlayer(unit) then return end
-  if UnitIsUnit(unit, "player") then return end
-  if not testMode and not isSkyborne(unit) then return end
-  local now, name = GetTime(), GetUnitName(unit, true)
-  if now - lastAny < GLOBAL_COOLDOWN then return end
-  if now - (lastByName[name] or 0) < PER_PLAYER_COOLDOWN then return end
+  if not shouldSpit(unit) then return end
+  local name = GetUnitName(unit, true)
+  if not name then return end
+  local now = GetTime()
+  if now - lastAny < db.globalCooldown then return end
+  if now - (lastByName[name] or 0) < db.playerCooldown then return end
+  forgetOld(now)
   lastAny, lastByName[name] = now, now
   DoEmote("SPIT", unit)
 end
 
-local f = CreateFrame("Frame")
-f:RegisterEvent("ADDON_LOADED")
-f:RegisterEvent("NAME_PLATE_UNIT_ADDED")
-f:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
-f:RegisterEvent("PLAYER_TARGET_CHANGED")
-f:SetScript("OnEvent", function(_, event, arg)
-  if event == "ADDON_LOADED" then
-    if arg == "SkySpit" then SkySpitDB = SkySpitDB or { on = true } end
-  elseif event == "NAME_PLATE_UNIT_ADDED" then
-    try(arg)
-  elseif event == "UPDATE_MOUSEOVER_UNIT" then
-    try("mouseover")
-  else
-    try("target")
+local handlers = {}
+
+function handlers.ADDON_LOADED(frame, name)
+  if name ~= ADDON then return end
+  SkySpitDB = SkySpitDB or {}
+  for k, v in pairs(DEFAULTS) do
+    if SkySpitDB[k] == nil then SkySpitDB[k] = v end
   end
-end)
+  db = SkySpitDB
+  frame:UnregisterEvent("ADDON_LOADED")
+end
+
+function handlers.NAME_PLATE_UNIT_ADDED(_, unit) try(unit) end
+function handlers.UPDATE_MOUSEOVER_UNIT() try("mouseover") end
+function handlers.PLAYER_TARGET_CHANGED() try("target") end
+
+local frame = CreateFrame("Frame")
+for event in pairs(handlers) do frame:RegisterEvent(event) end
+frame:SetScript("OnEvent", function(self, event, ...) handlers[event](self, ...) end)
+
+local commands = {}
+
+function commands.on() db.on = true; say("on") end
+function commands.off() db.on = false; say("off") end
+
+function commands.test()
+  testMode = not testMode
+  wipe(lastByName)
+  lastAny = 0
+  say(testMode and "test mode on: every player counts as Skyborne" or "test mode off")
+end
+
+function commands.check()
+  if not UnitExists("target") then return say("no target") end
+  local race, raceFile, raceId = UnitRace("target")
+  say(("%s is %s (%s, %s): %s"):format(
+    GetUnitName("target", true), tostring(race), tostring(raceFile), tostring(raceId),
+    isSkyborne("target") and "Skyborne" or "not Skyborne"))
+end
+
+function commands.cooldown(arg)
+  local seconds = tonumber(arg)
+  if not seconds or seconds < 0 then
+    return say(("per-player cooldown is %ds. Change it with /skyspit cooldown <seconds>"):format(db.playerCooldown))
+  end
+  db.playerCooldown = math.floor(seconds)
+  say(("per-player cooldown set to %ds"):format(db.playerCooldown))
+end
+
+local function help()
+  say(db.on and "is on" or "is off")
+  print("  /skyspit on | off")
+  print("  /skyspit check: is your target Skyborne?")
+  print("  /skyspit test: treat every player as Skyborne")
+  print("  /skyspit cooldown <seconds>: how often the same player gets spat at")
+end
 
 SLASH_SKYSPIT1 = "/skyspit"
 SlashCmdList.SKYSPIT = function(msg)
-  msg = (msg or ""):lower()
-  if msg == "test" then
-    testMode = not testMode
-    wipe(lastByName)
-    lastAny = 0
-    print("SkySpit test mode " .. (testMode and "on: every player counts as Skyborne" or "off"))
-  elseif msg == "check" then
-    if not UnitExists("target") then return print("SkySpit: no target") end
-    local race, raceFile, raceId = UnitRace("target")
-    print(("SkySpit: %s is %s (%s, %s) -> %s"):format(
-      GetUnitName("target", true), tostring(race), tostring(raceFile), tostring(raceId),
-      isSkyborne("target") and "Skyborne" or "not Skyborne"))
-  else
-    SkySpitDB.on = not SkySpitDB.on
-    print("SkySpit " .. (SkySpitDB.on and "on" or "off"))
-  end
+  local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+  local run = commands[cmd]
+  if run then run(arg) else help() end
 end
