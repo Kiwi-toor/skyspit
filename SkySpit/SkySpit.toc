@@ -1,0 +1,6 @@
+## Interface: 11509, 16001
+## Title: SkySpit
+## Notes: Spits at Skyborne players when they come into view.
+## Version: 1.0.0
+## SavedVariables: SkySpitDB
+SkySpit.lua
